@@ -586,6 +586,9 @@ def score_sitting(w: pd.DataFrame, opt_z: dict[str, float]) -> tuple[pd.DataFram
 
 
 CONFIRM_COLS = ["regret", "p_value", "claim", "shipped_d", "truly_better", "d_is_c"]
+# The cache was written on Windows, where SciPy reproduces its p-values exactly. The same SciPy version
+# returns p-values up to 2 ULP away on Linux (issue #14).
+P_VALUE_MAX_ULP = 0 if sys.platform == "win32" else 4
 
 
 def load_confirm_memory(path: Path = CONFIRM_INPUTS) -> pd.DataFrame:
@@ -649,6 +652,13 @@ def check_confirm_control(cache: pd.DataFrame, published: pd.DataFrame) -> dict:
     if not np.array_equal(fc.to_numpy(), m["false_claim"].astype(str).str.lower().isin(("true", "1")).to_numpy()):
         raise ControlError("the published false_claim is not claim and not truly_better")
     return {"n_runs": int(len(m)), "max_abs_difference": worst}
+
+
+def same_decisions(column: str, got: np.ndarray, expected: np.ndarray) -> bool:
+    """Exact equality, except that a p-value may be P_VALUE_MAX_ULP units in the last place away."""
+    if column == "p_value" and P_VALUE_MAX_ULP:
+        return bool(np.all(np.abs(got - expected) <= P_VALUE_MAX_ULP * np.spacing(np.abs(expected))))
+    return np.array_equal(got, expected)
 
 
 def confirm_decisions(cache: pd.DataFrame, rho_m: float, first: bool = False) -> pd.DataFrame:
@@ -897,7 +907,7 @@ def score(args) -> None:
         if rho == 0.0:
             m = dec.merge(cache[["file"] + CONFIRM_COLS + ["fresh_mean_claim"]], on="file", suffixes=("", "_c"))
             for c in CONFIRM_COLS + ["fresh_mean_claim"]:
-                if not np.array_equal(m[c].to_numpy(), m[f"{c}_c"].to_numpy()):
+                if not same_decisions(c, m[c].to_numpy(), m[f"{c}_c"].to_numpy()):
                     raise ControlError(f"rho_m = 0 does not reproduce the published confirmation in {c}")
             if not np.array_equal(dec["fresh_mean_claim"].to_numpy(), dec["shipped_d"].to_numpy()):
                 raise ControlError("a fresh-mean claim differs from shipped_d in a noisy run (a tie)")

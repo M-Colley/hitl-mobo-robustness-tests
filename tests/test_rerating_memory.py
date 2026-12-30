@@ -4,7 +4,8 @@ What must hold: (1) the look error is rho_m * e_orig + sqrt(1 - rho_m^2) * e_fre
 rho_m = 0 and e_orig at rho_m = 1, and under Gaussian errors it keeps the SD and correlates with the
 original error at rho_m; (2) the rho_m = 0 control: the sitting ships the published look winner and the
 confirmation reproduces replay_end_of_study's decision bit for bit, on random arrays and on toy runs
-through tournament() and confirmation() themselves, and on the cached inputs when they are present;
+through tournament() and confirmation() themselves, and on the cached inputs when they are present (there,
+p-values may differ by up to 4 ULP on systems other than Windows);
 (3) a clean twin (exact ratings) is untouched at every rho_m; (4) a design rated more than once takes its
 highest rating, ties to the earliest; (5) the confirmation control stops on any difference from the
 published replay.
@@ -245,6 +246,25 @@ def test_the_confirmation_control_stops_on_any_difference():
         rm.check_confirm_control(cache, pub.iloc[:1])
 
 
+def _ulps_above(x: np.ndarray, n: int) -> np.ndarray:
+    for _ in range(n):
+        x = np.nextafter(x, np.inf)
+    return x
+
+
+def test_only_p_values_get_a_tolerance_and_only_off_windows(monkeypatch):
+    assert rm.P_VALUE_MAX_ULP == (0 if sys.platform == "win32" else 4)
+    p = np.array([1e-12, 0.01, 0.4, 0.8])
+    monkeypatch.setattr(rm, "P_VALUE_MAX_ULP", 0)
+    assert rm.same_decisions("p_value", p, p) and not rm.same_decisions("p_value", _ulps_above(p, 1), p)
+    monkeypatch.setattr(rm, "P_VALUE_MAX_ULP", 4)
+    assert rm.same_decisions("p_value", _ulps_above(p, 4), p)
+    assert not rm.same_decisions("p_value", _ulps_above(p, 5), p)
+    assert not rm.same_decisions("p_value", np.array([np.nan, 0.01, 0.4, 0.8]), p)
+    assert not rm.same_decisions("regret", _ulps_above(p, 1), p)
+    assert not rm.same_decisions("claim", np.array([True, False]), np.array([True, True]))
+
+
 # --- the cached inputs (when the replay has run) -----------------------------------------------------------
 
 
@@ -265,5 +285,5 @@ def test_the_cached_confirmation_at_rho_zero_reproduces_the_replays_decisions():
     cache = rm.load_confirm_memory()
     dec = rm.confirm_decisions(cache, 0.0)
     for c in ("regret", "p_value", "claim", "shipped_d", "truly_better", "fresh_mean_claim"):
-        assert np.array_equal(dec[c].to_numpy(), cache[c].to_numpy()), c
+        assert rm.same_decisions(c, dec[c].to_numpy(), cache[c].to_numpy()), c
     assert len(cache) == 4800

@@ -957,7 +957,8 @@ python scripts/checks/rerating_memory.py replay --workers 2
     # (5 sigma, trial 21) and the four confirmation trials, with a look's error carrying rho_m of the design's
     # earlier rating error; writes review/rerating_memory_{sitting,confirm}_inputs.csv.gz
 python scripts/checks/rerating_memory.py score
-    # rho_m = 0 reproduces every published run bit for bit; review/rerating_memory_*.csv and
+    # rho_m = 0 reproduces every published run bit for bit; on systems other than Windows the recomputed
+    # confirmation p-values may differ by up to 4 ULP (issue #14); review/rerating_memory_*.csv and
     # register_checks/rerating_memory.txt (Section 7, app:endofstudy, Limitations, tab:evidence)
 python scripts/checks/acq_ranking_shiprule.py > output-boba/analysis/review/register_checks/acq_ranking_shiprule.txt
     # the ten acquisitions ranked on the deployed design's cost of error under the best observed rating (reproduces

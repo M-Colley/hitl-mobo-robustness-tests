@@ -1,0 +1,2 @@
+# review_experiments.py checks the SHA-256 of these bytes, and CRLF line endings change it.
+configs/review_round_plan.json text eol=lf
